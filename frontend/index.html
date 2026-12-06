@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Giftr: gifts they'll actually want</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<div class="wrap narrow">
+  <div id="brand"></div>
+
+  <section id="create">
+    <h1>Stop guessing.<br>Gift what they actually want.</h1>
+    <p class="lead">Send a friend a quick, fun link. They swipe on what they like, and Giftr's agents
+      find verified deals that fit your budget. They never see what you plan to spend.</p>
+    <form class="card stack" id="form">
+      <div>
+        <label for="name">Your name</label>
+        <input id="name" required maxlength="60" placeholder="e.g. Amogh">
+      </div>
+      <div>
+        <label for="budget">Your budget</label>
+        <div class="money"><span>$</span><input id="budget" type="number" min="1" step="1" required placeholder="100"></div>
+        <div class="note" style="margin-top:8px">🔒 Private to you. Your friend never sees this.</div>
+      </div>
+      <button class="btn block" type="submit">Create my gift link</button>
+      <div id="err" class="note" style="color:var(--red)"></div>
+    </form>
+  </section>
+
+  <section id="done" class="hidden">
+    <h1>Your link is ready 🎄</h1>
+    <p class="lead">Send this to your friend. When they're done swiping, open your private dashboard to see recommendations.</p>
+    <div class="card stack">
+      <div>
+        <label>Share with your friend</label>
+        <div class="linkbox"><input id="share" readonly><button class="btn small" data-copy="share">Copy</button></div>
+      </div>
+      <div>
+        <label>Your private dashboard (don't share)</label>
+        <div class="linkbox"><input id="dash" readonly><button class="btn small ghost" data-copy="dash">Copy</button></div>
+      </div>
+      <a class="btn block" id="go">Open my dashboard →</a>
+    </div>
+  </section>
+</div>
+<script src="/static/app.js"></script>
+<script>
+  $("#brand").innerHTML = brandHTML;
+  $("#form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("#err").textContent = "";
+    try {
+      const r = await api("/api/gifts", { method: "POST", body: { sender_name: $("#name").value, budget: Number($("#budget").value) } });
+      $("#share").value = r.share_url;
+      $("#dash").value = r.dashboard_url;
+      $("#go").href = r.dashboard_url;
+      $("#create").classList.add("hidden");
+      $("#done").classList.remove("hidden");
+    } catch (err) { $("#err").textContent = err.message; }
+  });
+  document.addEventListener("click", (e) => {
+    const id = e.target.dataset.copy;
+    if (!id) return;
+    navigator.clipboard.writeText($("#" + id).value);
+    e.target.textContent = "Copied ✓";
+    setTimeout(() => (e.target.textContent = "Copy"), 1500);
+  });
+</script>
+</body>
+</html>

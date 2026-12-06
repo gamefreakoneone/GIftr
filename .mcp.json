@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "axioms": {
+      "type": "http",
+      "url": "https://mcp.axioms.ai/mcp",
+      "headers": { "Authorization": "Bearer ${AXIOMS_API_KEY}" }
+    },
+    "simplycodes": {
+      "type": "http",
+      "url": "https://mcp.axioms.ai/mcp/deals",
+      "headers": { "Authorization": "Bearer ${AXIOMS_API_KEY}" }
+    }
+  }
+}

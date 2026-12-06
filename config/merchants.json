@@ -1,0 +1,6 @@
+{
+  "merchants": [
+    {"name": "Walmart", "domain": "walmart.com", "categories": ["Electronics", "Toys"]},
+    {"name": "Mattel Creations", "domain": "creations.mattel.com", "categories": ["Toys"]}
+  ]
+}

@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your gift dashboard · Giftr</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<div class="wrap">
+  <div id="brand"></div>
+
+  <div class="card" id="status"></div>
+
+  <section id="traceSec" class="hidden" style="margin-top:20px">
+    <div class="card">
+      <div class="row" style="margin-bottom:8px">
+        <h2 class="grow" style="margin:0">Giftr agents at work</h2>
+        <span class="pill" id="mcpCount">0 live MCP calls</span>
+        <span class="pill" id="runState"><span class="spinner"></span> running</span>
+      </div>
+      <div class="note" style="margin-bottom:6px">Every step below is a real call: Axioms Truth Graph (<code>mcp.axioms.ai/mcp</code>), SimplyCodes deals (<code>mcp.axioms.ai/mcp/deals</code>) and Tavily web search.</div>
+      <div class="trace" id="trace"></div>
+    </div>
+  </section>
+
+  <section id="resultsSec" class="hidden" style="margin-top:20px">
+    <h1 id="resTitle"></h1>
+    <p class="lead" id="resLead"></p>
+    <div id="recs"></div>
+    <div id="rejected"></div>
+  </section>
+</div>
+<script src="/static/app.js"></script>
+<script>
+  $("#brand").innerHTML = brandHTML;
+  const id = giftIdFromPath();
+  const k = new URLSearchParams(location.search).get("k");
+  let gift = null, pollTimer = null, mcpCalls = 0;
+
+  async function refresh() {
+    try { gift = await api(`/api/gifts/${id}?k=${encodeURIComponent(k)}`); }
+    catch (e) { $("#status").innerHTML = `<h2>Can't open this dashboard</h2><p class="muted">${esc(e.message)}</p>`; return; }
+    renderStatus();
+    if (["swiped", "recommended"].includes(gift.status)) clearInterval(pollTimer);
+  }
+
+  function renderStatus() {
+    const f = gift.friend;
+    const done = ["swiped", "recommended"].includes(gift.status);
+    const shareUrl = `${location.origin}/g/${gift.id}`;
+    $("#status").innerHTML = `
+      <div class="row">
+        <div class="grow">
+          <div class="note">Hi ${esc(gift.sender_name)} · budget <b>${money(gift.budget)}</b> (private)</div>
+          <h2 style="margin:6px 0 4px">${f ? esc(f.name) : "Waiting for your friend…"}</h2>
+          <div class="note">${done ? "✅ Finished swiping" : f ? "✍️ Swiping now…" : `<span class="spinner"></span> Share your link: <code>${esc(shareUrl)}</code>`}</div>
+        </div>
+        <div class="row">
+          ${gift.has_trace ? `<button class="btn ghost small" id="replay">Replay last run</button>` : ""}
+          <button class="btn" id="go" ${done ? "" : "disabled"}>✨ See recommendations</button>
+        </div>
+      </div>
+      ${f ? `<div class="row" style="margin-top:16px; align-items:flex-start">
+        <div class="grow"><label>Interests</label><div class="chips">${f.interests.map((i) => `<span class="chip">${esc(i)}</span>`).join("")}</div></div>
+        <div class="grow"><label>What's on their mind</label><div class="note">${esc(f.on_mind) || "—"}</div></div>
+        ${done ? `<div class="grow"><label>Swiped right (${gift.liked_names.length})</label><div class="chips">${gift.liked_names.map((n) => `<span class="chip">${esc(n)}</span>`).join("")}</div></div>` : ""}
+      </div>` : ""}`;
+    $("#go")?.addEventListener("click", () => start(false));
+    $("#replay")?.addEventListener("click", () => start(true));
+  }
+
+  function start(cached) {
+    $("#go").disabled = true;
+    $("#traceSec").classList.remove("hidden");
+    $("#resultsSec").classList.add("hidden");
+    $("#trace").innerHTML = ""; mcpCalls = 0; $("#mcpCount").textContent = "0 live MCP calls";
+    $("#runState").className = "pill"; $("#runState").innerHTML = `<span class="spinner"></span> running`;
+    const es = new EventSource(`/api/gifts/${id}/recommend/stream?k=${encodeURIComponent(k)}${cached ? "&cached=1" : ""}`);
+    let pending = null;
+    es.onmessage = (m) => {
+      const ev = JSON.parse(m.data);
+      if (ev.type === "tool_call") { pending = addEvent(ev); if (ev.kind === "mcp") $("#mcpCount").textContent = `${++mcpCalls} ${ev.replay ? "replayed" : "live"} MCP calls`; }
+      else if (ev.type === "tool_result") fillResult(pending, ev);
+      else if (ev.type === "result") { es.close(); finish(ev.result, ev.replay); }
+      else if (ev.type === "error") { es.close(); addEvent(ev); $("#runState").className = "pill bad"; $("#runState").textContent = "error"; $("#go").disabled = false; }
+      else addEvent(ev);
+      $("#trace").scrollTop = $("#trace").scrollHeight;
+    };
+    es.onerror = () => { es.close(); $("#go").disabled = false; };
+  }
+
+  function addEvent(ev) {
+    const el = document.createElement("div");
+    el.className = "ev";
+    let tag = "agent", label = "AGENT", body = "";
+    if (ev.type === "tool_call") {
+      tag = ev.kind === "mcp" ? "mcp" : "web"; label = ev.kind === "mcp" ? "MCP" : "WEB";
+      body = `<div class="who">${esc(ev.agent)} → <b>${esc(ev.tool)}</b> <span class="muted">@ ${esc(ev.server)}</span></div>
+              <code>${esc(JSON.stringify(ev.args))}</code><div class="res"><span class="spinner"></span></div>`;
+    } else if (ev.type === "error") {
+      tag = "err"; label = "ERROR"; body = esc(ev.text);
+    } else {
+      if (ev.agent === "Budget & Trust Gate") { tag = "gate"; label = "GATE"; }
+      body = `<div class="who">${esc(ev.agent || "")}</div>${esc(ev.text)}`;
+    }
+    el.innerHTML = `<div class="tag ${tag}">${label}</div><div>${body}</div>`;
+    $("#trace").appendChild(el);
+    return el;
+  }
+
+  function fillResult(el, ev) {
+    if (!el) return;
+    const recorded = typeof ev.cached === "string";
+    const state = !ev.ok ? `<span class="pill bad">✕ ${esc(ev.state || "failed")}</span>`
+      : recorded ? `<span class="pill warn">↺ ${esc(ev.cached)}</span>`
+      : `<span class="pill ok">✓ ${ev.cached ? "reused this run" : "live"}${ev.ms ? " · " + ev.ms + "ms" : ""}</span>`;
+    const res = el.querySelector(".res");
+    if (res.querySelector(".spinner")) res.innerHTML = "";
+    res.insertAdjacentHTML("beforeend", `<div style="margin-top:4px">${state} <details style="display:inline-block;margin:0 0 0 8px"><summary style="font-size:12px">response</summary><code>${esc(ev.preview)}</code></details></div>`);
+  }
+
+  function finish(result, replay) {
+    $("#runState").className = "pill ok"; $("#runState").textContent = replay ? "replayed" : "done";
+    $("#go").disabled = false;
+    const recs = result?.recommendations || [];
+    const fname = gift.friend?.name || "your friend";
+    $("#resTitle").textContent = recs.length ? `Gifts ${fname} will actually love 🎁` : "No confident picks yet";
+    $("#resLead").innerHTML = `All within your ${money(result.budget)} budget. Savings appear only when SimplyCodes has verified a code that applies. Checked ${esc(result.checked_on)}.`;
+    $("#recs").innerHTML = recs.map(recHTML).join("");
+    const rej = result?.rejected || [];
+    $("#rejected").innerHTML = rej.length ? `<details class="card" style="margin-top:18px"><summary>Considered but not recommended (${rej.length})</summary>
+      <ul class="note">${rej.map((r) => `<li><b>${esc(r.name || r.candidate_id)}</b>: ${esc(r.reason)}</li>`).join("")}</ul></details>` : "";
+    $("#resultsSec").classList.remove("hidden");
+    $("#resultsSec").scrollIntoView({ behavior: "smooth" });
+  }
+
+  function recHTML(r, i) {
+    const d = r.deal;
+    const verifiedOn = d?.last_verified_at ? d.last_verified_at.slice(0, 10) : null;
+    const price = d
+      ? `<div><s>${money(r.list_price)}</s><span class="now">${money(r.final_price)}</span></div>
+         <div class="save">Save ${money(d.savings)} · ${d.percent_off}% off</div>`
+      : `<div class="now">${money(r.final_price)}</div><div class="note">Full price</div>`;
+    const dealBox = d
+      ? `<div class="row" style="margin-top:10px; gap:8px">
+          <span class="pill ok">✓ Verified by SimplyCodes${verifiedOn ? " · last verified " + esc(verifiedOn) : ""}</span>
+          ${d.code ? `<span class="pill">Code: <b>${esc(d.code)}</b></span>` : ""}
+          ${d.reveal_url ? `<a class="btn small" target="_blank" rel="noopener" href="${esc(d.reveal_url)}">Reveal code ↗</a>` : ""}
+          ${r.within_budget_only_with_code ? `<span class="pill warn">Over budget at list price, fits with this code</span>` : ""}
+        </div>`
+      : `<div class="row" style="margin-top:10px"><span class="pill warn">No verified code applies, shown at full price</span></div>`;
+    const laws = (r.laws || []).map((l) => `<div class="law"><b>${esc(l.id)}</b> · ${esc(l.text)}</div>`).join("");
+    const notes = (r.offer_notes || []).map((n) => `<li>${esc(n)}</li>`).join("");
+    return `<div class="card rec">
+      <div class="thumb">${imgHTML(r)}</div>
+      <div>
+        <div class="title"><span class="rank">#${i + 1}</span>${esc(r.name)}</div>
+        <div class="note">${esc(r.merchant)} · <a href="${esc(r.url)}" target="_blank" rel="noopener">View at store ↗</a>
+          ${r.source === "liked_by_friend" ? " · <span class='chip'>♥ they swiped right</span>" : " · <span class='chip'>🔎 found by search agent</span>"}</div>
+        ${dealBox}
+        <details><summary>Why Giftr picked this</summary><div class="why">
+          ${esc(r.reasoning)}
+          ${r.fit_signals?.length ? `<div class="chips" style="margin-top:8px">${r.fit_signals.map((s) => `<span class="chip">${esc(s)}</span>`).join("")}</div>` : ""}
+          ${laws ? `<h4>Axioms buying rules applied</h4>${laws}` : ""}
+          ${d?.capsule ? `<h4>SimplyCodes proof capsule</h4><div class="capsule">${esc(d.capsule)}</div>` : ""}
+          ${!d && r.no_deal_reason ? `<h4>Deal check</h4><div class="capsule">${esc(r.no_deal_reason)}</div>` : ""}
+          ${notes ? `<h4>Offers we didn't apply (and why)</h4><ul class="note">${notes}</ul>` : ""}
+          <h4>Price source</h4><div class="note">${esc(r.price_source || "unknown")}</div>
+        </div></details>
+      </div>
+      <div class="price">${price}</div>
+    </div>`;
+  }
+
+  refresh();
+  pollTimer = setInterval(refresh, 3000);
+</script>
+</body>
+</html>
