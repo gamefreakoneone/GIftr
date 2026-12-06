@@ -101,9 +101,12 @@ def save_swipes(gift_id: str, body: Swipes):
 @app.get("/api/gifts/{gift_id}")
 def admin_gift(gift_id: str, k: str | None = None):
     g = _admin(gift_id, k)
-    names = {p["id"]: p["name"] for p in PRODUCTS}
+    by_id = {p["id"]: p for p in PRODUCTS}
+    liked = [by_id[i] for i in g["liked"] if i in by_id]
     return {**{x: g[x] for x in ("id", "sender_name", "budget", "friend", "status", "result")},
-            "liked_names": [names[i] for i in g["liked"]], "passed_count": len(g["passed"]),
+            "liked_names": [p["name"] for p in liked],
+            "liked_items": [{k: p[k] for k in ("name", "category", "image", "emoji")} for p in liked],
+            "passed_count": len(g["passed"]),
             "has_trace": bool(g.get("trace"))}
 
 

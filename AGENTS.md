@@ -50,7 +50,7 @@ Docs: developers.axioms.ai (`/llms-full.txt`).
 ## 2. Product flow
 
 1. **Gifter** (`/`) enters their name and a budget. They get a **share link** `/g/{id}` and a private **dashboard link** `/d/{id}?k={admin_token}`.
-2. **Friend** (`/g/{id}`) sees "{Name} wants to get you something special this season…". They enter their name, pick interest bubbles (**Electronics**, **Toys**) and fill in "What's on your mind?". Then they swipe through 20 products (name + image only), and finally see a thank‑you screen.
+2. **Friend** (`/g/{id}`) sees "{Name} wants to get you something special this season…". They enter their name, pick interest bubbles (**Electronics, Toys, Skincare, Home & Kitchen, Fashion & Accessories, Sports, Luggage, Books**) and answer "What's something you've always wanted but never quite pulled the trigger on?" (stored as `on_mind`). Then they swipe through a 20‑card deck (name + photo only): picked categories first, filled from the rest. Finally they see a thank‑you screen.
    - **The budget is never sent to the friend's browser.**
 3. **Gifter dashboard** shows the friend's status. Clicking **See recommendations** streams the agent trace live (SSE), then shows result cards. Each card has a name, price (slashed when a verified code applies), "Verified by SimplyCodes · date", a Reveal code button (`reveal_url`), the product link, and a collapsible **Why this?** with the agent's reasoning.
 
@@ -66,13 +66,14 @@ backend/
   agents/
     orchestrator.py Main agent (Azure OpenAI tool calling)
     search_agent.py Search sub-agent (Tavily, merchant whitelist)
-data/products.json  20 hardcoded swipe items (5 demo targets with demo_target=true)
-config/merchants.json  Coupon-friendly whitelist (Walmart, Mattel Creations)
+data/products.json  32 hardcoded swipe items, 2+ per category (5 demo targets with demo_target=true)
+frontend/img/       product photos <id>.jpg (python -m scripts.fetch_images; emoji fallback if missing)
+config/merchants.json  Coupon-friendly whitelist (Walmart: all categories, Mattel Creations: Toys)
 ```
 
 **Agent pipeline:**
 1. Main agent calls `axioms_consult` to get the ground rules for gift buying in the friend's categories.
-2. Main agent calls `run_search_agent`. The search sub‑agent queries Tavily (whitelisted domains only) using the liked items, interests, "what's on your mind" and the budget. Liked catalog items are always included as candidates. An item may be over budget **if** its verified post‑coupon price fits.
+2. Main agent calls `run_search_agent`. The search sub‑agent queries Tavily (whitelisted domains only) using the liked items, interests, "what's on your mind" and the budget. Liked catalog items are always included as candidates. The search agent reads a **taste profile** from the swipes and finds **new** products (product pages only); code then reads each find's price and photo from its own store page (walmart.com: Tavily extract "Current price"; Shopify stores like Mattel Creations: `/products/<handle>.js`, which also gives sold-out status). Unpriced or sold-out finds are rejected honestly. The final list is a mix of swipes and 2–3 new finds; the gate sends the agent back once if it left out fitting swipes or every new find. An item may be over budget **if** its verified post‑coupon price fits.
 3. Main agent ranks the candidates, then calls `get_merchant_verification`, then `get_merchant_codes`, then `verify_promo_code` (sparingly) for each merchant.
 4. **Final price math happens in Python, never in the LLM.** Candidates over budget after a verified discount are dropped. Then the agent calls `submit_recommendations`.
 
@@ -93,10 +94,10 @@ LLM: Azure OpenAI (`openai.AzureOpenAI`, `api_version="2024-12-01-preview"`), de
 - **Key daily cap is 50 calls across both servers** (`rate_capped`, `limit: key_daily_calls`, resets 00:00 UTC = **4:00 PM PT**). One agent run uses about 6–9 MCP calls. Develop with `GIFTR_MCP_MODE=replay` in `.env` (serves responses recorded in `data/cache/mcp_cache.json`). In `live` mode a capped/unreachable call falls back to the recorded response, and the trace shows the failure **and** labels the fallback.
 - **MCP SDK is 2.x**: `streamable_http_client(url, http_client=create_mcp_http_client(headers=...))`, snake_case result fields. `axioms_consult` returns fields beyond its declared outputSchema, so `LenientSession` skips strict client validation.
 - **Azure `gpt-6-luna`**: chat-completions tool calls require `reasoning_effort="none"`.
-- **Free tier is reveal-only**: offers have `percent_off`, `reveal_url`, `code_ref` and `confidence`, and no literal code. `verify_promo_code` needs a literal code, so it is unused unless a paid tier returns `code`.
-- **Offer applicability is enforced in `best_offer()`**: verified, storewide, not expired, confidence ≥ 0.5, no eligibility restrictions (members only, new customer…), minimum spend met (parsed from `minimum_spend_cents` or the title). Example: Walmart's "10% Off Storewide (minimum Order $100)" is correctly refused for a $79.99 item.
+- **Free tier is reveal-only**: offers have `percent_off`/`amount_off`, `reveal_url`, `code_ref`, `confidence`, `success_rate`, `attempts`, and no literal code. Literal codes we already know are attached to catalog items as `promo_code` (e.g. p02 Datsun → `DATSUN10OFF`) and checked at pricing time with `verify_promo_code` (once per code per run; counts toward the promo cap). Its saving applies only if the verdict is `VERIFIED_OK` **and** `success_rate` ≥ 0.6 (`MIN_SUCCESS_RATE`); otherwise the card shows full price and the note says why.
+- **Offer applicability is enforced in `best_offer()`**: verified, storewide, not expired, confidence ≥ 0.5, checkout success rate ≥ 60%, no eligibility restrictions (members only, new customer…), minimum spend met (parsed from `minimum_spend_cents` or the title). Example: Walmart's "10% Off Storewide (minimum Order $100)" is correctly refused for a $79.99 item.
 - Confirmed domains: `walmart.com`, `creations.mattel.com` (Mattel Creations has a verified 10% storewide code).
-- Demo catalog prices are labelled "Giftr demo catalog (list price snapshot)". Demo budget is **$100**: Barbie $110 → $99 with the verified Mattel code; Hot Wheels RLC $30 → $27; JBL / Beats / Garage are within budget at full price (Walmart's code doesn't apply under $100).
+- Demo catalog prices are labelled "Giftr demo catalog (list price snapshot)". Demo budget is **$100**: Barbie $110 → $99 with the verified Mattel storewide code; Hot Wheels Elite 64 Pandem Datsun 280ZX $22 → $12 with `DATSUN10OFF` (verify_promo_code: VERIFIED_OK, 69% over 45 tests on Dec 6); JBL / Beats / Garage are within budget at full price (Walmart's code doesn't apply under $100).
 - uvicorn `--reload` on Windows can wedge during an open SSE stream: restart the server cleanly.
 
 ## 6. Run

@@ -3,42 +3,57 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Giftr: gifts they'll actually want</title>
+  <title>Giftr</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
-<div class="wrap narrow">
+<div class="wrap">
   <div id="brand"></div>
 
-  <section id="create">
-    <h1>Stop guessing.<br>Gift what they actually want.</h1>
-    <p class="lead">Send a friend a quick, fun link. They swipe on what they like, and Giftr's agents
-      find verified deals that fit your budget. They never see what you plan to spend.</p>
-    <form class="card stack" id="form">
-      <div>
-        <label for="name">Your name</label>
-        <input id="name" required maxlength="60" placeholder="e.g. Amogh">
+  <section id="create" class="hero">
+    <div>
+      <h1>Swipe to find the gift they'll actually love</h1>
+      <p class="lead">Send a friend a quick link. They swipe through gift ideas, and Giftr's agents use their taste
+        to find picks with verified deals that fit your budget. They never see what you plan to spend.</p>
+      <form class="card stack" id="form">
+        <div>
+          <label for="name">Your name</label>
+          <input id="name" required maxlength="60" placeholder="e.g. Amogh" autocomplete="given-name">
+        </div>
+        <div>
+          <label for="budget">Your budget</label>
+          <div class="money"><span>$</span><input id="budget" type="number" min="1" step="1" required placeholder="100" inputmode="numeric"></div>
+          <div class="note" style="margin-top:8px">Private to you. Your friend never sees this.</div>
+        </div>
+        <button class="btn block" type="submit">Create my gift link</button>
+        <div id="err" class="note" style="color:var(--nope)"></div>
+      </form>
+      <div class="steps">
+        <div><b>1. Share</b>Send your friend the link</div>
+        <div><b>2. They swipe</b>Their taste in 20 cards</div>
+        <div><b>3. You gift</b>Picks with verified deals</div>
       </div>
-      <div>
-        <label for="budget">Your budget</label>
-        <div class="money"><span>$</span><input id="budget" type="number" min="1" step="1" required placeholder="100"></div>
-        <div class="note" style="margin-top:8px">🔒 Private to you. Your friend never sees this.</div>
-      </div>
-      <button class="btn block" type="submit">Create my gift link</button>
-      <div id="err" class="note" style="color:var(--red)"></div>
-    </form>
+    </div>
+    <div class="fan" aria-hidden="true">
+      <div class="mini" style="background:var(--sky)"><img src="/static/img/p04.jpg" alt=""><div class="cap">Beats Solo Buds</div></div>
+      <div class="mini" style="background:var(--lilac)"><img src="/static/img/p25.jpg" alt=""><div class="cap">Ray-Ban Wayfarer</div></div>
+      <div class="mini" style="background:var(--butter)"><img src="/static/img/p03.jpg" alt=""><div class="cap">Barbie Holiday Doll</div></div>
+      <div class="heart"></div>
+    </div>
   </section>
 
-  <section id="done" class="hidden">
-    <h1>Your link is ready 🎄</h1>
-    <p class="lead">Send this to your friend. When they're done swiping, open your private dashboard to see recommendations.</p>
+  <section id="done" class="hidden narrow" style="margin:0 auto">
+    <h1>Your link is ready</h1>
+    <p class="lead">Send this to your friend. When they're done swiping, open your private dashboard to see what Giftr found.</p>
     <div class="card stack">
       <div>
-        <label>Share with your friend</label>
+        <label for="share">Share with your friend</label>
         <div class="linkbox"><input id="share" readonly><button class="btn small" data-copy="share">Copy</button></div>
       </div>
       <div>
-        <label>Your private dashboard (don't share)</label>
+        <label for="dash">Your private dashboard (don't share)</label>
         <div class="linkbox"><input id="dash" readonly><button class="btn small ghost" data-copy="dash">Copy</button></div>
       </div>
       <a class="btn block" id="go">Open my dashboard →</a>
@@ -48,6 +63,7 @@
 <script src="/static/app.js"></script>
 <script>
   $("#brand").innerHTML = brandHTML;
+  $(".fan .heart").innerHTML = ICON.heart;
   $("#form").addEventListener("submit", async (e) => {
     e.preventDefault();
     $("#err").textContent = "";

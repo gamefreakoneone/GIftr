@@ -1,6 +1,6 @@
 {
   "merchants": [
-    {"name": "Walmart", "domain": "walmart.com", "categories": ["Electronics", "Toys"]},
+    {"name": "Walmart", "domain": "walmart.com", "categories": ["Electronics", "Toys", "Skincare", "Home & Kitchen", "Fashion & Accessories", "Sports", "Luggage", "Books"]},
     {"name": "Mattel Creations", "domain": "creations.mattel.com", "categories": ["Toys"]}
   ]
 }

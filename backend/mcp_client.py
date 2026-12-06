@@ -147,7 +147,7 @@ class AxiomsMCP:
         key = f"{tool}:{json.dumps(args, sort_keys=True)}"
         url = SERVERS[server]
         await self.emit({"type": "tool_call", "kind": "mcp", "agent": agent, "server": url,
-                         "tool": tool, "args": args})
+                         "tool": tool, "args": _redact(args)})
         if key in self._cache:
             out = {**self._cache[key], "cached": True}
             await self.emit({"type": "tool_result", "kind": "mcp", "tool": tool, "server": url, **_summ(out)})
@@ -191,6 +191,11 @@ class AxiomsMCP:
             self._cache[key] = out
         await self.emit({"type": "tool_result", "kind": "mcp", "tool": tool, "server": url, **_summ(out)})
         return out
+
+
+def _redact(args: dict) -> dict:
+    """Literal promo codes never reach the trace/UI: the gifter gets them via SimplyCodes' reveal_url."""
+    return {k: ("hidden · revealed via SimplyCodes" if k == "promo_code" else v) for k, v in args.items()}
 
 
 def _retry_after(data: Any) -> int:

@@ -3,7 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Someone wants to get you a gift 🎁 · Giftr</title>
+  <title>A gift for you · Giftr</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
@@ -12,69 +14,90 @@
 
   <section id="intro" class="hidden">
     <h1 id="greet"></h1>
-    <p class="lead">Take a minute to tell us your taste. There's no wrong answer, and you won't see prices or spoilers. Just swipe on what feels like you.</p>
+    <p class="lead">Tell us your taste in a minute: just swipe on what feels like you.</p>
     <div class="card stack">
       <div>
         <label for="fname">Your name</label>
-        <input id="fname" maxlength="60" placeholder="First name is fine">
+        <input id="fname" maxlength="60" placeholder="First name is fine" autocomplete="given-name">
       </div>
       <div>
-        <label>What are you into lately?</label>
-        <div class="bubbles" id="bubbles"></div>
+        <div class="label">What are you into lately?</div>
+        <div class="bubbles" id="bubbles" role="group" aria-label="Interests"></div>
       </div>
       <div>
-        <label for="mind">What's on your mind?</label>
-        <textarea id="mind" maxlength="500" placeholder="Something you've had your eye on but haven't pulled the trigger on? E.g. the new Bose QuietComfort headphones…"></textarea>
+        <label for="mind">What's something you've always wanted but never quite pulled the trigger on?</label>
+        <textarea id="mind" maxlength="500" placeholder="That thing in your cart you keep second-guessing… e.g. noise-cancelling headphones, a proper carry-on, a fancy skincare set"></textarea>
       </div>
-      <button class="btn block" id="start" disabled>Continue →</button>
+      <button class="btn block" id="start" disabled>Start swiping →</button>
     </div>
   </section>
 
   <section id="swipe" class="hidden">
-    <h2 class="center">Swipe right on what you'd love</h2>
-    <div class="progress" id="progress"></div>
+    <div class="swipe-top">
+      <div class="bar"><i id="barFill"></i></div>
+      <div class="count" id="progress"></div>
+    </div>
     <div class="deck" id="deck"></div>
     <div class="swipe-actions">
-      <button class="round nope" id="nope" title="Not for me (←)">✕</button>
-      <button class="round like" id="like" title="Love it (→)">♥</button>
+      <button class="round undo" id="undo" title="Undo last swipe" aria-label="Undo last swipe" disabled></button>
+      <button class="round nope" id="nope" title="Not for me (←)" aria-label="Not for me"></button>
+      <button class="round like" id="like" title="Love it (→)" aria-label="Love it"></button>
     </div>
+    <div class="hint">Drag the card, tap the buttons, or use ← →</div>
   </section>
 
   <section id="thanks" class="hidden center">
-    <div class="big-emoji">🎄</div>
+    <svg class="thanks-art" viewBox="0 0 200 180" aria-hidden="true">
+      <ellipse cx="100" cy="168" rx="70" ry="8" fill="#f3cbd6"/>
+      <rect x="34" y="78" width="132" height="88" rx="12" fill="#ffd6e0"/>
+      <rect x="34" y="78" width="132" height="22" fill="#f7b9c9"/>
+      <rect x="26" y="58" width="148" height="32" rx="10" fill="#ffc2d1"/>
+      <rect x="90" y="58" width="20" height="108" fill="#cff3e2"/>
+      <rect x="90" y="58" width="20" height="108" fill="#9fe3c6" opacity=".5"/>
+      <path d="M100 58c-10-24-44-30-44-10 0 12 26 12 44 10z" fill="#9fe3c6"/>
+      <path d="M100 58c10-24 44-30 44-10 0 12-26 12-44 10z" fill="#b6ecd5"/>
+      <circle cx="100" cy="58" r="8" fill="#23b07d"/>
+      <circle cx="30" cy="30" r="5" fill="#fff1b8"/><circle cx="172" cy="24" r="4" fill="#e6deff"/><circle cx="160" cy="50" r="3" fill="#ff7d8f"/><circle cx="44" cy="12" r="3" fill="#d6ebff"/>
+    </svg>
     <h1>You're all set!</h1>
-    <p class="lead" id="thanksText"></p>
+    <p class="lead" id="thanksText" style="margin-inline:auto"></p>
   </section>
 
   <section id="missing" class="hidden center">
     <h1>This gift link isn't valid</h1>
-    <p class="lead">Double-check the link you were sent.</p>
+    <p class="lead" style="margin-inline:auto">Double-check the link you were sent.</p>
   </section>
 </div>
 <script src="/static/app.js"></script>
 <script>
+{
   $("#brand").innerHTML = brandHTML;
+  $("#undo").innerHTML = ICON.undo; $("#nope").innerHTML = ICON.x; $("#like").innerHTML = ICON.heart;
   const id = giftIdFromPath();
-  const INTERESTS = [["Electronics", "🎧"], ["Toys", "🧸"]];
+  const INTERESTS = [["Electronics", "🎧"], ["Toys", "🧸"], ["Skincare", "🧴"], ["Home & Kitchen", "🍳"],
+    ["Fashion & Accessories", "🕶️"], ["Sports", "🏀"], ["Luggage", "🧳"], ["Books", "📚"]];
+  const DECK_SIZE = 20;
   const picked = new Set();
-  let products = [], idx = 0, sender = "";
-  const liked = [], passed = [];
+  let products = [], idx = 0, sender = "", busy = false;
+  const history = []; // [{id, like}] in swipe order, for undo
 
   (async () => {
     try {
       const g = await api(`/api/gifts/${id}/public`);
       sender = g.sender_name; products = g.products;
-      $("#greet").textContent = `${sender} wants to get you something special this season.`;
+      $("#greet").textContent = `${sender} wants to get you something special this season`;
       $("#intro").classList.remove("hidden");
     } catch { $("#missing").classList.remove("hidden"); }
   })();
 
-  $("#bubbles").innerHTML = INTERESTS.map(([n, e]) => `<div class="bubble" data-i="${n}">${e} ${n}</div>`).join("");
+  $("#bubbles").innerHTML = INTERESTS.map(([n, e]) =>
+    `<button type="button" class="bubble" style="--tint:${tint(n)}" data-i="${esc(n)}" aria-pressed="false">${e} ${esc(n)}</button>`).join("");
   $("#bubbles").addEventListener("click", (e) => {
     const b = e.target.closest(".bubble"); if (!b) return;
     const v = b.dataset.i;
     picked.has(v) ? picked.delete(v) : picked.add(v);
     b.classList.toggle("on");
+    b.setAttribute("aria-pressed", picked.has(v));
     validate();
   });
   const validate = () => ($("#start").disabled = !$("#fname").value.trim() || picked.size === 0);
@@ -84,70 +107,109 @@
     $("#start").disabled = true;
     await api(`/api/gifts/${id}/profile`, { method: "POST", body: {
       name: $("#fname").value.trim(), interests: [...picked], on_mind: $("#mind").value.trim() } });
-    // Show the picked categories first, then the rest (taste signal across both).
+    // Picked categories first, then the rest as a taste signal; keep the deck short.
     products.sort((a, b) => (picked.has(b.category) - picked.has(a.category)));
+    products = products.slice(0, DECK_SIZE);
+    products.forEach((p) => { const i = new Image(); i.src = p.image; }); // warm the cache
     $("#intro").classList.add("hidden");
     $("#swipe").classList.remove("hidden");
     render();
   });
 
+  function cardHTML(p) {
+    return `<div class="stamp like">LOVE</div><div class="stamp nope">NOPE</div>
+      <div class="photo">${imgHTML(p)}</div>
+      <div class="info"><span class="cat">${esc(p.category)}</span><div class="name">${esc(p.name)}</div></div>`;
+  }
+
   function render() {
-    $("#progress").textContent = `${Math.min(idx + 1, products.length)} / ${products.length}`;
+    $("#progress").textContent = `${Math.min(idx + 1, products.length)} of ${products.length}`;
+    $("#barFill").style.width = `${(idx / products.length) * 100}%`;
+    $("#undo").disabled = history.length === 0;
     const deck = $("#deck"); deck.innerHTML = "";
     products.slice(idx, idx + 2).reverse().forEach((p, i, arr) => {
       const top = i === arr.length - 1;
       const el = document.createElement("div");
-      el.className = "swipe-card";
-      el.style.transform = top ? "" : "scale(.95) translateY(10px)";
-      el.innerHTML = `<div class="stamp like">LOVE</div><div class="stamp nope">NOPE</div>
-        <div class="img">${imgHTML(p)}</div>
-        <div class="meta"><div class="cat">${esc(p.category)}</div><div class="name">${esc(p.name)}</div></div>`;
+      el.className = "swipe-card" + (top ? " top" : " next");
+      el.style.setProperty("--tint", tint(p.category));
+      el.style.transform = top ? "" : "scale(.94) translateY(14px)";
+      el.innerHTML = cardHTML(p);
       deck.appendChild(el);
       if (top) drag(el);
     });
   }
 
   function drag(el) {
-    let x0 = 0, dx = 0, down = false;
-    el.addEventListener("pointerdown", (e) => { down = true; x0 = e.clientX; el.setPointerCapture(e.pointerId); el.style.transition = "none"; });
+    let x0 = 0, y0 = 0, dx = 0, dy = 0, down = false;
+    const next = $("#deck .next");
+    el.addEventListener("pointerdown", (e) => {
+      down = true; x0 = e.clientX; y0 = e.clientY; el.setPointerCapture(e.pointerId);
+      el.style.transition = "none"; if (next) next.style.transition = "none";
+    });
     el.addEventListener("pointermove", (e) => {
       if (!down) return;
-      dx = e.clientX - x0;
-      el.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`;
-      el.querySelector(".like").style.opacity = Math.max(0, dx / 100);
-      el.querySelector(".nope").style.opacity = Math.max(0, -dx / 100);
+      dx = e.clientX - x0; dy = (e.clientY - y0) * 0.3;
+      el.style.transform = `translate(${dx}px, ${dy}px) rotate(${dx / 16}deg)`;
+      el.querySelector(".stamp.like").style.opacity = Math.max(0, Math.min(1, dx / 90));
+      el.querySelector(".stamp.nope").style.opacity = Math.max(0, Math.min(1, -dx / 90));
+      if (next) { const k = Math.min(1, Math.abs(dx) / 140); next.style.transform = `scale(${0.94 + 0.06 * k}) translateY(${14 - 14 * k}px)`; }
     });
-    el.addEventListener("pointerup", () => {
+    const end = () => {
+      if (!down) return;
       down = false;
       if (Math.abs(dx) > 110) decide(dx > 0, el);
-      else { el.style.transition = "transform .25s"; el.style.transform = ""; el.querySelectorAll(".stamp").forEach((s) => (s.style.opacity = 0)); }
-      dx = 0;
-    });
+      else {
+        el.style.transition = "transform .3s cubic-bezier(.2,1.4,.4,1)"; el.style.transform = "";
+        el.querySelectorAll(".stamp").forEach((s) => (s.style.opacity = 0));
+        if (next) { next.style.transition = "transform .3s"; next.style.transform = "scale(.94) translateY(14px)"; }
+      }
+      dx = dy = 0;
+    };
+    el.addEventListener("pointerup", end);
+    el.addEventListener("pointercancel", end);
   }
 
-  let busy = false;
-  async function decide(like, el = $("#deck").lastElementChild) {
-    if (busy || idx >= products.length) return;
+  async function decide(like, el = $("#deck .top")) {
+    if (busy || idx >= products.length || !el) return;
     busy = true;
-    (like ? liked : passed).push(products[idx].id);
-    el.style.transition = "transform .3s ease, opacity .3s";
-    el.style.transform = `translateX(${like ? 600 : -600}px) rotate(${like ? 30 : -30}deg)`;
+    history.push({ id: products[idx].id, like });
+    el.querySelector(like ? ".stamp.like" : ".stamp.nope").style.opacity = 1;
+    el.style.transition = "transform .35s ease, opacity .35s";
+    el.style.transform = `translateX(${like ? 640 : -640}px) rotate(${like ? 28 : -28}deg)`;
     el.style.opacity = 0;
-    await new Promise((r) => setTimeout(r, 250));
+    const next = $("#deck .next");
+    if (next) { next.style.transition = "transform .3s"; next.style.transform = ""; }
+    await new Promise((r) => setTimeout(r, 280));
     idx++; busy = false;
     if (idx < products.length) return render();
+    finish();
+  }
+
+  function undo() {
+    if (busy || !history.length) return;
+    history.pop(); idx--; render();
+  }
+
+  async function finish() {
+    const liked = history.filter((h) => h.like).map((h) => h.id);
+    const passed = history.filter((h) => !h.like).map((h) => h.id);
+    $("#barFill").style.width = "100%";
     await api(`/api/gifts/${id}/swipes`, { method: "POST", body: { liked, passed } });
     $("#swipe").classList.add("hidden");
-    $("#thanksText").textContent = `Thanks, ${$("#fname").value.trim()}! ${sender} has everything they need. Now sit back and look forward to the holidays. ✨`;
+    $("#thanksText").textContent = `Thanks, ${$("#fname").value.trim()}! ${sender} has everything they need. Now sit back and look forward to the holidays.`;
     $("#thanks").classList.remove("hidden");
   }
+
   $("#like").onclick = () => decide(true);
   $("#nope").onclick = () => decide(false);
+  $("#undo").onclick = undo;
   document.addEventListener("keydown", (e) => {
     if ($("#swipe").classList.contains("hidden")) return;
     if (e.key === "ArrowRight") decide(true);
     if (e.key === "ArrowLeft") decide(false);
+    if (e.key === "Backspace" || (e.key === "z" && (e.ctrlKey || e.metaKey))) undo();
   });
+}
 </script>
 </body>
 </html>

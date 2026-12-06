@@ -3,7 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Your gift dashboard · Giftr</title>
+  <title>Gift dashboard · Giftr</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
@@ -14,9 +16,9 @@
 
   <section id="traceSec" class="hidden" style="margin-top:20px">
     <div class="card">
-      <div class="row" style="margin-bottom:8px">
+      <div class="row" style="margin-bottom:6px">
         <h2 class="grow" style="margin:0">Giftr agents at work</h2>
-        <span class="pill" id="mcpCount">0 live MCP calls</span>
+        <span class="pill info" id="mcpCount">0 live MCP calls</span>
         <span class="pill" id="runState"><span class="spinner"></span> running</span>
       </div>
       <div class="note" style="margin-bottom:6px">Every step below is a real call: Axioms Truth Graph (<code>mcp.axioms.ai/mcp</code>), SimplyCodes deals (<code>mcp.axioms.ai/mcp/deals</code>) and Tavily web search.</div>
@@ -24,7 +26,7 @@
     </div>
   </section>
 
-  <section id="resultsSec" class="hidden" style="margin-top:20px">
+  <section id="resultsSec" class="hidden" style="margin-top:34px">
     <h1 id="resTitle"></h1>
     <p class="lead" id="resLead"></p>
     <div id="recs"></div>
@@ -33,6 +35,7 @@
 </div>
 <script src="/static/app.js"></script>
 <script>
+{
   $("#brand").innerHTML = brandHTML;
   const id = giftIdFromPath();
   const k = new URLSearchParams(location.search).get("k");
@@ -49,22 +52,25 @@
     const f = gift.friend;
     const done = ["swiped", "recommended"].includes(gift.status);
     const shareUrl = `${location.origin}/g/${gift.id}`;
+    const liked = gift.liked_items || [];
     $("#status").innerHTML = `
-      <div class="row">
-        <div class="grow">
-          <div class="note">Hi ${esc(gift.sender_name)} · budget <b>${money(gift.budget)}</b> (private)</div>
-          <h2 style="margin:6px 0 4px">${f ? esc(f.name) : "Waiting for your friend…"}</h2>
-          <div class="note">${done ? "✅ Finished swiping" : f ? "✍️ Swiping now…" : `<span class="spinner"></span> Share your link: <code>${esc(shareUrl)}</code>`}</div>
+      <div class="status">
+        <div>
+          <div class="note">Hi ${esc(gift.sender_name)} · your budget <b>${money(gift.budget)}</b> (private)</div>
+          <h2 style="margin:6px 0 4px">${f ? `Gift for ${esc(f.name)}` : "Waiting for your friend…"}</h2>
+          <div class="note">${done ? `<span class="pill ok">✓ Finished swiping · ${liked.length} loved, ${gift.passed_count} passed</span>`
+            : f ? `<span class="pill warn">Swiping now…</span>` : `<span class="spinner"></span> Share your link: <code>${esc(shareUrl)}</code>`}</div>
         </div>
         <div class="row">
           ${gift.has_trace ? `<button class="btn ghost small" id="replay">Replay last run</button>` : ""}
-          <button class="btn" id="go" ${done ? "" : "disabled"}>✨ See recommendations</button>
+          <button class="btn" id="go" ${done ? "" : "disabled"}>See recommendations</button>
         </div>
       </div>
-      ${f ? `<div class="row" style="margin-top:16px; align-items:flex-start">
-        <div class="grow"><label>Interests</label><div class="chips">${f.interests.map((i) => `<span class="chip">${esc(i)}</span>`).join("")}</div></div>
-        <div class="grow"><label>What's on their mind</label><div class="note">${esc(f.on_mind) || "—"}</div></div>
-        ${done ? `<div class="grow"><label>Swiped right (${gift.liked_names.length})</label><div class="chips">${gift.liked_names.map((n) => `<span class="chip">${esc(n)}</span>`).join("")}</div></div>` : ""}
+      ${f ? `<div class="profile">
+        <div><div class="label">Into lately</div><div class="chips">${f.interests.map((i) => `<span class="chip" style="--tint:${tint(i)}">${esc(i)}</span>`).join("")}</div></div>
+        <div><div class="label">Always wanted</div><div class="note">${esc(f.on_mind) || "—"}</div></div>
+        ${done ? `<div><div class="label">Their taste (swiped right)</div><div class="taste">${liked.map((p) =>
+          `<div class="t" style="--tint:${tint(p.category)}" title="${esc(p.name)}">${imgHTML(p)}</div>`).join("") || `<span class="note">No right-swipes</span>`}</div></div>` : ""}
       </div>` : ""}`;
     $("#go")?.addEventListener("click", () => start(false));
     $("#replay")?.addEventListener("click", () => start(true));
@@ -76,6 +82,7 @@
     $("#resultsSec").classList.add("hidden");
     $("#trace").innerHTML = ""; mcpCalls = 0; $("#mcpCount").textContent = "0 live MCP calls";
     $("#runState").className = "pill"; $("#runState").innerHTML = `<span class="spinner"></span> running`;
+    $("#traceSec").scrollIntoView({ behavior: "smooth", block: "start" });
     const es = new EventSource(`/api/gifts/${id}/recommend/stream?k=${encodeURIComponent(k)}${cached ? "&cached=1" : ""}`);
     let pending = null;
     es.onmessage = (m) => {
@@ -117,49 +124,62 @@
       : `<span class="pill ok">✓ ${ev.cached ? "reused this run" : "live"}${ev.ms ? " · " + ev.ms + "ms" : ""}</span>`;
     const res = el.querySelector(".res");
     if (res.querySelector(".spinner")) res.innerHTML = "";
-    res.insertAdjacentHTML("beforeend", `<div style="margin-top:4px">${state} <details style="display:inline-block;margin:0 0 0 8px"><summary style="font-size:12px">response</summary><code>${esc(ev.preview)}</code></details></div>`);
+    res.insertAdjacentHTML("beforeend", `<div style="margin-top:4px">${state} <details style="display:inline-block;margin:0 0 0 8px"><summary style="font-size:13px">response</summary><code>${esc(ev.preview)}</code></details></div>`);
   }
 
   function finish(result, replay) {
     $("#runState").className = "pill ok"; $("#runState").textContent = replay ? "replayed" : "done";
     $("#go").disabled = false;
-    const recs = result?.recommendations || [];
+    const recs = (result?.recommendations || []).map((r, i) => ({ ...r, rank: i + 1 }));
+    const swiped = recs.filter((r) => r.source === "liked_by_friend");
+    const found = recs.filter((r) => r.source !== "liked_by_friend");
     const fname = gift.friend?.name || "your friend";
-    $("#resTitle").textContent = recs.length ? `Gifts ${fname} will actually love 🎁` : "No confident picks yet";
-    $("#resLead").innerHTML = `All within your ${money(result.budget)} budget. Savings appear only when SimplyCodes has verified a code that applies. Checked ${esc(result.checked_on)}.`;
-    $("#recs").innerHTML = recs.map(recHTML).join("");
+    $("#resTitle").textContent = recs.length ? `Gifts ${fname} will actually love` : "No confident picks yet";
+    $("#resLead").innerHTML = `${recs.length} picks within your ${money(result.budget)} budget: ${swiped.length} from their swipes and ${found.length} new ${found.length === 1 ? "find" : "finds"} based on their taste. Savings appear only when SimplyCodes has verified a code that applies. Checked ${esc(result.checked_on)}.`;
+    const section = (title, sub, list, empty) => `
+      <div class="section-head"><h2>${title}</h2><span class="note">${sub}</span></div>
+      ${list.length ? `<div class="grid">${list.map(recHTML).join("")}</div>` : `<div class="empty">${empty}</div>`}`;
+    $("#recs").innerHTML =
+      section("From their swipes", "Things they told us they love", swiped, "None of their right-swipes fit the budget, even with verified codes.") +
+      section("New finds for their taste", "Discovered by the Search Agent from what they swiped", found, "No new finds had a confirmed price within budget this time.");
     const rej = result?.rejected || [];
-    $("#rejected").innerHTML = rej.length ? `<details class="card" style="margin-top:18px"><summary>Considered but not recommended (${rej.length})</summary>
+    $("#rejected").innerHTML = rej.length ? `<details class="card" style="margin-top:24px"><summary>Considered but not recommended (${rej.length})</summary>
       <ul class="note">${rej.map((r) => `<li><b>${esc(r.name || r.candidate_id)}</b>: ${esc(r.reason)}</li>`).join("")}</ul></details>` : "";
     $("#resultsSec").classList.remove("hidden");
     $("#resultsSec").scrollIntoView({ behavior: "smooth" });
   }
 
-  function recHTML(r, i) {
+  function recHTML(r) {
     const d = r.deal;
     const verifiedOn = d?.last_verified_at ? d.last_verified_at.slice(0, 10) : null;
+    const mine = r.source === "liked_by_friend";
     const price = d
-      ? `<div><s>${money(r.list_price)}</s><span class="now">${money(r.final_price)}</span></div>
-         <div class="save">Save ${money(d.savings)} · ${d.percent_off}% off</div>`
-      : `<div class="now">${money(r.final_price)}</div><div class="note">Full price</div>`;
+      ? `<span class="now">${money(r.final_price)}</span><s>${money(r.list_price)}</s><span class="save">Save ${money(d.savings)} · ${d.percent_off}% off</span>`
+      : `<span class="now">${money(r.final_price)}</span><span class="note">full price</span>`;
     const dealBox = d
-      ? `<div class="row" style="margin-top:10px; gap:8px">
-          <span class="pill ok">✓ Verified by SimplyCodes${verifiedOn ? " · last verified " + esc(verifiedOn) : ""}</span>
-          ${d.code ? `<span class="pill">Code: <b>${esc(d.code)}</b></span>` : ""}
+      ? `<div class="deal">
+          <span class="pill ok">✓ Verified by SimplyCodes${verifiedOn ? " · " + esc(verifiedOn) : ""}</span>
+          ${d.method === "verify_promo_code" ? `<span class="pill ok">✓ Code checked working</span>` : ""}
+          ${typeof d.success_rate === "number" ? `<span class="pill info">${Math.round(d.success_rate * 100)}% success${d.attempts ? ` · ${d.attempts} checkout tests` : ""}</span>` : ""}
           ${d.reveal_url ? `<a class="btn small" target="_blank" rel="noopener" href="${esc(d.reveal_url)}">Reveal code ↗</a>` : ""}
           ${r.within_budget_only_with_code ? `<span class="pill warn">Over budget at list price, fits with this code</span>` : ""}
         </div>`
-      : `<div class="row" style="margin-top:10px"><span class="pill warn">No verified code applies, shown at full price</span></div>`;
+      : `<div class="deal"><span class="pill warn">No verified code found, full price</span></div>`;
     const laws = (r.laws || []).map((l) => `<div class="law"><b>${esc(l.id)}</b> · ${esc(l.text)}</div>`).join("");
     const notes = (r.offer_notes || []).map((n) => `<li>${esc(n)}</li>`).join("");
     return `<div class="card rec">
-      <div class="thumb">${imgHTML(r)}</div>
-      <div>
-        <div class="title"><span class="rank">#${i + 1}</span>${esc(r.name)}</div>
-        <div class="note">${esc(r.merchant)} · <a href="${esc(r.url)}" target="_blank" rel="noopener">View at store ↗</a>
-          ${r.source === "liked_by_friend" ? " · <span class='chip'>♥ they swiped right</span>" : " · <span class='chip'>🔎 found by search agent</span>"}</div>
+      <div class="pic" style="--tint:${mine ? "var(--pink)" : "var(--lavender)"}">
+        <span class="badge pill ${mine ? "bad" : "info"}">${mine ? "♥ They swiped right" : "✨ New find"}</span>
+        <span class="rank">${r.rank}</span>
+        ${imgHTML(r)}
+      </div>
+      <div class="body">
+        <div class="title">${esc(r.name)}</div>
+        <div class="meta">${esc(r.merchant)} · <a href="${esc(r.url)}" target="_blank" rel="noopener">View at store ↗</a></div>
+        ${!mine && r.taste_link ? `<div class="echo">Matches their taste: ${esc(r.taste_link)}</div>` : ""}
+        <div class="price">${price}</div>
         ${dealBox}
-        <details><summary>Why Giftr picked this</summary><div class="why">
+        <details><summary>Why this?</summary><div class="why">
           ${esc(r.reasoning)}
           ${r.fit_signals?.length ? `<div class="chips" style="margin-top:8px">${r.fit_signals.map((s) => `<span class="chip">${esc(s)}</span>`).join("")}</div>` : ""}
           ${laws ? `<h4>Axioms buying rules applied</h4>${laws}` : ""}
@@ -169,12 +189,12 @@
           <h4>Price source</h4><div class="note">${esc(r.price_source || "unknown")}</div>
         </div></details>
       </div>
-      <div class="price">${price}</div>
     </div>`;
   }
 
   refresh();
   pollTimer = setInterval(refresh, 3000);
+}
 </script>
 </body>
 </html>
